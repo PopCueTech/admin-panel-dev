@@ -1467,7 +1467,8 @@
                     <label style="display:flex; gap:8px; font-size:13px; margin:6px 0;"><input type="checkbox" id="fraudBlockCancel" checked> Cancel redemptions not yet sent to Tremendous</label>
                     <label style="display:flex; gap:8px; font-size:13px; margin:6px 0;"><input type="checkbox" id="fraudBlockForfeit"> Forfeit remaining points (and points of canceled redemptions)</label>
                     <label style="display:flex; gap:8px; font-size:13px; margin:6px 0;"><input type="checkbox" id="fraudBlockEmail" checked> Blacklist email / Google-Apple account (can't sign up again)</label>
-                    <label style="display:flex; gap:8px; font-size:13px; margin:6px 0;"><input type="checkbox" id="fraudBlockNetwork"> Also blacklist the network(s) for 90 days (home IPs rotate, use for cloud / farm IPs)</label>
+                    <label id="fraudBlockNetworkRow" style="display:flex; gap:8px; font-size:13px; margin:6px 0;"><input type="checkbox" id="fraudBlockNetwork"> Also blacklist this network for 90 days (use only for cloud / VPN / proxy IPs)</label>
+                    <div id="fraudBlockNetworks" style="display:none; font-size:13px; margin:10px 0 0;"></div>
                     <div class="button-group" style="margin-top:16px;">
                         <button type="button" class="btn btn-secondary" onclick="closeFraudModal('fraudBlockModal')">Cancel</button>
                         <button type="button" id="fraudBlockSubmit" class="btn btn-primary" style="background:#991b1b;" onclick="submitFraudBlock()">Block</button>

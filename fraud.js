@@ -463,8 +463,37 @@ function openFraudBlock(target) {
     document.getElementById('fraudBlockForfeit').checked = false;
     document.getElementById('fraudBlockEmail').checked = true;
     document.getElementById('fraudBlockNetwork').checked = false;
+    const single = !target.ipBucket && (target.userIds || []).length === 1;
+    document.getElementById('fraudBlockNetworkRow').style.display = single ? 'none' : 'flex';
+    const list = document.getElementById('fraudBlockNetworks');
+    list.style.display = single ? 'block' : 'none';
+    list.innerHTML = '';
+    if (single) _loadFraudBlockNetworks(target.userIds[0]);
     document.getElementById('fraudBlockModal').style.display = 'flex';
     setTimeout(() => document.getElementById('fraudBlockReason').focus(), 50);
+}
+
+// Blocking one account blocks the account and its device. Networks are only
+// blacklisted when picked here, one by one (meant for cloud / VPN / proxy IPs).
+async function _loadFraudBlockNetworks(userId) {
+    const list = document.getElementById('fraudBlockNetworks');
+    list.innerHTML = '<div style="color:#9ca3af;">Loading networks…</div>';
+    try {
+        const d = await (await _fraudFetch(`/api/v1/admin/fraud/users/${userId}`)).json();
+        if (_fraudBlockTarget?.userIds?.[0] !== userId) return;
+        const nets = d.networks || [];
+        if (!nets.length) { list.innerHTML = '<div style="color:#9ca3af;">No networks recorded for this account.</div>'; return; }
+        list.innerHTML = `<div style="font-weight:600; margin-bottom:2px;">Also blacklist networks for 90 days (optional)</div>
+            <div style="color:#6b7280; font-size:12px; margin-bottom:6px;">Blacklisted networks are refused for everyone on them, even while the IP guard only logs. Pick only cloud / VPN / proxy IPs, not home or mobile IPs.</div>
+            ${nets.map(n => `<label style="display:flex; gap:8px; align-items:center; margin:4px 0;">
+                <input type="checkbox" class="fraud-block-net" value="${_esc(n.ip_bucket)}">
+                <span style="font-family:monospace; font-size:12px;">${_esc(n.ip_bucket)}</span>
+                ${_fraudClassBadge(n.ip_class, n.provider, n.country)}
+                ${n.other_accounts ? `<span style="color:#991b1b; font-size:12px;">${n.other_accounts} other account${n.other_accounts === 1 ? '' : 's'}</span>` : ''}
+            </label>`).join('')}`;
+    } catch (error) {
+        list.innerHTML = `<div style="color:#c62828;">Couldn't load networks: ${_esc(error.message)}. The account can still be blocked without blacklisting a network.</div>`;
+    }
 }
 
 async function submitFraudBlock() {
@@ -488,7 +517,8 @@ async function submitFraudBlock() {
             result = await _fraudPost('/api/v1/admin/users/block-bulk', { ...opts, user_ids: t.userIds || [], ip_bucket: t.ipBucket || null });
             showToast(`Blocked ${result.blocked.length} account${result.blocked.length === 1 ? '' : 's'}${result.skipped.length ? ` (${result.skipped.length} skipped)` : ''}`, 'success');
         } else {
-            result = await _fraudPost(`/api/v1/admin/users/${t.userIds[0]}/block`, opts);
+            const networks = [...document.querySelectorAll('#fraudBlockNetworks .fraud-block-net:checked')].map(el => el.value);
+            result = await _fraudPost(`/api/v1/admin/users/${t.userIds[0]}/block`, { ...opts, blacklist_network: false, networks });
             const nc = (result.not_cancelable || []).length;
             showToast(`Account blocked${nc ? ` · ${nc} redemption(s) already placed with Tremendous — cancel there` : ''}`, 'success');
         }
