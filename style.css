@@ -2345,3 +2345,43 @@ body {
     border-color: #c62828;
     color: #b71c1c;
 }
+
+/* Admins page */
+.admin-create-card {
+    background: var(--color-background-primary);
+    border: 0.5px solid var(--color-border-tertiary);
+    border-radius: var(--border-radius-lg);
+    padding: 16px 20px;
+    margin-bottom: 16px;
+}
+
+.admin-create-card h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+}
+
+.admin-create-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0 16px;
+}
+
+.badge-brand {
+    background: var(--color-brand);
+    color: #fff;
+}
+
+.btn-danger {
+    background: var(--color-error-bg);
+    color: var(--color-error-text);
+    border: 0.5px solid var(--color-error);
+}
+
+.btn-danger:hover {
+    background: var(--color-error);
+    color: #fff;
+}
+
+.admin-create-password {
+    grid-column: span 2;
+}

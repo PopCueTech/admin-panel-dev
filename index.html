@@ -6,7 +6,7 @@
     <title>PopCue AI Survey Generator</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="auth.css">
-    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-geo@4.3.4/build/index.umd.min.js"></script>
 </head>
@@ -18,19 +18,70 @@
                 <div class="auth-section-logo-mark">PC</div>
                 <span class="auth-section-logo-name">PopCue</span>
             </div>
-            <h2>Sign in</h2>
-            <p class="auth-section-subtitle">Admin panel — enter your credentials to continue</p>
-            <div class="form-group">
-                <label for="authEmail">Email</label>
-                <input type="email" id="authEmail" placeholder="your@email.com" required>
+            <!-- Step 1: password -->
+            <form id="authStepPassword" class="auth-step" onsubmit="event.preventDefault(); login();">
+                <h2>Sign in</h2>
+                <p class="auth-section-subtitle">Admin panel — enter your credentials to continue</p>
+                <div class="form-group">
+                    <label for="authEmail">Email</label>
+                    <input type="email" id="authEmail" placeholder="your@email.com" autocomplete="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="authPassword">Password</label>
+                    <input type="password" id="authPassword" placeholder="Your password" autocomplete="current-password" required>
+                </div>
+                <button id="loginBtn" type="submit" class="btn btn-primary" style="width: 100%; margin-top: 4px;">Sign in</button>
+                <p class="auth-hint" style="margin-top: 16px;">You'll also need the code from your authenticator app</p>
+            </form>
+
+            <!-- Step 2: code from the authenticator app -->
+            <form id="authStepCode" class="auth-step" style="display:none;" onsubmit="event.preventDefault(); submitTwoFactorCode();">
+                <h2>Two-step verification</h2>
+                <p class="auth-section-subtitle" id="authCodeHelp">Enter the 6-digit code from Google Authenticator.</p>
+                <div class="form-group">
+                    <label for="authCode" id="authCodeLabel">Authentication code</label>
+                    <input type="text" id="authCode" class="auth-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+                </div>
+                <button id="authCodeBtn" type="submit" class="btn btn-primary" style="width:100%;">Verify</button>
+                <div class="auth-links">
+                    <button type="button" class="btn btn-ghost btn-sm" id="authBackupToggle" onclick="toggleBackupCodeEntry()">Use a backup code instead</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="restartLogin()">Back</button>
+                </div>
+            </form>
+
+            <!-- Step 2 (first sign-in): set up the authenticator app -->
+            <form id="authStepSetup" class="auth-step" style="display:none;" onsubmit="event.preventDefault(); submitTwoFactorSetup();">
+                <h2>Set up two-step verification</h2>
+                <p class="auth-section-subtitle">Every admin needs this. In Google Authenticator tap <b>+</b> → <b>Scan a QR code</b>.</p>
+                <div class="auth-qr-wrap"><canvas id="authSetupQr"></canvas></div>
+                <details class="auth-secret">
+                    <summary>Can't scan? Enter this key instead</summary>
+                    <code id="authSetupSecret"></code>
+                </details>
+                <div class="form-group">
+                    <label for="authSetupCode">Enter the 6-digit code the app shows</label>
+                    <input type="text" id="authSetupCode" class="auth-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+                </div>
+                <button id="authSetupBtn" type="submit" class="btn btn-primary" style="width:100%;">Turn on and sign in</button>
+                <div class="auth-links">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="restartLogin()">Back</button>
+                </div>
+            </form>
+
+            <!-- Step 3 (first sign-in): backup codes, shown once -->
+            <div id="authStepBackup" class="auth-step" style="display:none;">
+                <h2>Save your backup codes</h2>
+                <p class="auth-section-subtitle">If you lose your phone, each code signs you in once. They won't be shown again.</p>
+                <ol id="authBackupCodes" class="auth-backup-codes"></ol>
+                <div style="display:flex; gap:8px; margin-bottom:14px;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyBackupCodes()">Copy</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="downloadBackupCodes()">Download</button>
+                </div>
+                <label class="auth-confirm"><input type="checkbox" id="authBackupSaved" onchange="document.getElementById('authBackupContinue').disabled = !this.checked"> I've saved these codes somewhere safe</label>
+                <button id="authBackupContinue" type="button" class="btn btn-primary" style="width:100%;" disabled onclick="finishBackupCodes()">Continue to the panel</button>
             </div>
-            <div class="form-group">
-                <label for="authPassword">Password</label>
-                <input type="password" id="authPassword" placeholder="Your password" required>
-            </div>
-            <button id="loginBtn" class="btn btn-primary" onclick="login()" style="width: 100%; margin-top: 4px;">Sign in</button>
-            <p class="auth-hint" style="margin-top: 16px;">Use your PopCue account credentials</p>
-            <div class="auth-env-toggle">
+
+            <div class="auth-env-toggle" id="authEnvToggle">
                 <span class="auth-env-label">Environment</span>
                 <div class="env-toggle">
                     <button class="env-btn active" data-env="prod" onclick="switchEnvironment('prod')">Production</button>
@@ -121,6 +172,13 @@
                     <div class="nav-item" data-section="fraud">
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/><path d="M3.8 3.8l8.4 8.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
                         Fraud &amp; IP risk
+                    </div>
+                </div>
+                <div class="nav-group">
+                    <div class="nav-group-label">Access</div>
+                    <div class="nav-item" data-section="admins">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.2" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                        Admins
                     </div>
                 </div>
                 <div class="nav-group">
@@ -905,6 +963,59 @@
             </div>
 
             <!-- Support Tickets Section -->
+            <!-- Admins Section -->
+            <div id="adminsSection" style="display: none; padding: 20px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:16px;">
+                    <p class="content-header-sub" style="margin:0;">Everyone who can sign in to this admin panel. Each person has their own account and authenticator app.</p>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="regenerateMyBackupCodes()">My backup codes</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="loadAdmins()">🔄 Refresh</button>
+                    </div>
+                </div>
+
+                <div id="adminCreateCard" class="admin-create-card" style="display:none;">
+                    <h3>Add an admin</h3>
+                    <p class="content-header-sub" style="margin:0 0 12px;">They get full access to the panel and set up their authenticator app at first sign-in. Only super admins can add or remove admins.</p>
+                    <form id="adminCreateForm" class="admin-create-grid" onsubmit="event.preventDefault(); createAdmin();">
+                        <div class="form-group">
+                            <label for="newAdminName">Full name</label>
+                            <input type="text" id="newAdminName" required maxlength="255" placeholder="Jane Doe">
+                        </div>
+                        <div class="form-group">
+                            <label for="newAdminEmail">Email</label>
+                            <input type="email" id="newAdminEmail" required placeholder="jane@popcue.com">
+                        </div>
+                        <div class="form-group admin-create-password">
+                            <label for="newAdminPassword">Temporary password (12+ characters)</label>
+                            <div style="display:flex; gap:6px;">
+                                <input type="text" id="newAdminPassword" required minlength="12" autocomplete="off" style="flex:1;">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="generateAdminPassword()">Generate</button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="copyAdminPassword()">Copy</button>
+                            </div>
+                        </div>
+                        <div class="form-group" style="align-self:end;">
+                            <button type="submit" id="adminCreateBtn" class="btn btn-primary">Add admin</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="surveys-table-container">
+                    <table class="surveys-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Two-step</th>
+                                <th>Last sign-in</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
             <div id="supportTicketsSection" style="display: none; padding: 20px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                     <div>
@@ -1857,6 +1968,7 @@ async function uploadConceptImage(id) {
     <script src="survey_quality.js"></script>
     <script src="geo.js"></script>
     <script src="fraud.js"></script>
+    <script src="admins.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

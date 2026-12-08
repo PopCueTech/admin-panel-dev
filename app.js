@@ -989,6 +989,8 @@ function hideAllSections() {
     if (geo) geo.style.display = 'none';
     const fraud = document.getElementById('fraudSection');
     if (fraud) fraud.style.display = 'none';
+    const admins = document.getElementById('adminsSection');
+    if (admins) admins.style.display = 'none';
 }
 
 function setActiveTab(section) {
@@ -1013,6 +1015,7 @@ function setActiveTab(section) {
         'user-quality': 'User quality',
         geo: 'Geographic distribution',
         fraud: 'Fraud & IP risk',
+        admins: 'Admins',
     };
 
     const titleEl = document.getElementById('pageTitle');
@@ -1453,12 +1456,28 @@ async function _doRefreshAccessToken() {
     }
 }
 
+async function _isMfaRequired(response) {
+    try {
+        const body = await response.clone().json();
+        return body && body.detail === 'admin_mfa_required';
+    } catch (e) {
+        return false;
+    }
+}
+
 async function fetchWithAuth(url, options = {}) {
     // Add auth header
     options.headers = options.headers || {};
     options.headers['Authorization'] = `Bearer ${currentToken}`;
 
     let response = await fetch(url, options);
+
+    // Signed in without two-step verification (a session from before 2FA, or an
+    // app token): refreshing can't fix that, so sign out and ask for the code.
+    if (response.status === 401 && await _isMfaRequired(response)) {
+        logout('Please sign in again with your authenticator code.');
+        return response;
+    }
 
     // If 401, attempt token refresh and retry once. Skip the refresh when another
     // request already refreshed the token after this one was sent.
