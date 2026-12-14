@@ -65,8 +65,14 @@ async function login() {
             throw new Error(await _authError(response, 'Invalid credentials'));
         }
         const data = await response.json();
-        _authChallenge = data.challenge_token;
         document.getElementById('authPassword').value = '';
+
+        // 2FA switched off on the server: the password alone signs in.
+        if (data.access_token) {
+            _completeSignIn(data);
+            return;
+        }
+        _authChallenge = data.challenge_token;
 
         if (data.enrollment_required) {
             await _startTwoFactorSetup();
