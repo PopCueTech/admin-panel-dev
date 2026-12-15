@@ -706,27 +706,46 @@ async function previewSharedPhones(btn) {
             const u = users[id] || {};
             return `<a href="#" onclick="openFraudUser('${id}'); return false;">${_esc(u.email || id)}</a> ${_fraudStatusBadge(u.account_status)}`;
         };
-        const rows = (d.details || []).filter(p => p.accounts.length > 1).map(p => `<tr>
+        const max = d.max_accounts || 2;
+        const kept = p => p.kept || [p.keeper];
+        const rows = (d.details || []).filter(p => p.accounts.length > max).map(p => `<tr>
             <td style="font-family:monospace; font-size:12px;">${_esc(p.device_id)}</td>
-            <td>${who(p.keeper)}<div style="font-size:11px; color:#6b7280;">joined ${_fmtDateShort((users[p.keeper] || {}).joined)}</div></td>
-            <td>${p.accounts.filter(a => a !== p.keeper).map(a => `<div>${who(a)}${p.held.includes(a) ? ' <span style="color:#92400e; font-size:11px;">→ under review</span>' : ''}</div>`).join('')}</td>
+            <td>${kept(p).map(a => `<div>${who(a)}<div style="font-size:11px; color:#6b7280;">joined ${_fmtDateShort((users[a] || {}).joined)}</div></div>`).join('')}</td>
+            <td>${p.accounts.filter(a => !kept(p).includes(a)).map(a => `<div>${who(a)}${p.held.includes(a) ? ' <span style="color:#92400e; font-size:11px;">→ under review</span>' : ''}</div>`).join('')}</td>
             </tr>`);
         const changes = (d.held_user_ids || []).length;
+        const rel = await _fraudPost('/api/v1/admin/fraud/devices/sweep?dry_run=true&release=true', {});
+        const releasable = (rel.released || []).length;
         el.innerHTML =
-            `<div style="font-size:13px; margin-bottom:8px;"><strong>${rows.length}</strong> shared phone${rows.length === 1 ? '' : 's'} · <strong>${changes}</strong> account${changes === 1 ? '' : 's'} will go under review.</div>` +
-            _fraudTable('<th>Phone</th><th>Keeps the phone (oldest)</th><th>Other accounts</th>', rows, 'No shared phones.') +
-            (changes ? `<button class="btn btn-primary btn-sm" style="margin-top:10px; background:#92400e;" onclick="applySharedPhones(this, ${changes})">Put ${changes} account${changes === 1 ? '' : 's'} under review</button>` : '');
+            `<div style="font-size:13px; margin-bottom:8px;">Up to <strong>${max}</strong> accounts may share a phone. <strong>${rows.length}</strong> phone${rows.length === 1 ? '' : 's'} over the limit · <strong>${changes}</strong> account${changes === 1 ? '' : 's'} will go under review.</div>` +
+            _fraudTable(`<th>Phone</th><th>Keep the phone (oldest ${max})</th><th>Other accounts</th>`, rows, 'No phones over the limit.') +
+            (changes ? `<button class="btn btn-primary btn-sm" style="margin-top:10px; background:#92400e;" onclick="applySharedPhones(this, ${changes})">Put ${changes} account${changes === 1 ? '' : 's'} under review</button>` : '') +
+            (releasable ? `<div style="font-size:13px; margin-top:14px;"><strong>${releasable}</strong> account${releasable === 1 ? ' is' : 's are'} under review only because of the old one-account-per-phone rule: ${(rel.released || []).map(a => `<a href="#" onclick="openFraudUser('${a}'); return false;">${_esc((rel.users[a] || {}).email || a)}</a>`).join(', ')}</div>` +
+                `<button class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="releaseSharedPhoneHolds(this, ${releasable})">Make ${releasable} account${releasable === 1 ? '' : 's'} active again</button>` : '');
     } catch (error) {
         el.innerHTML = `<p style="color:#c62828;">${_esc(error.message)}</p>`;
     } finally { done(); }
 }
 
 async function applySharedPhones(btn, n) {
-    if (!confirm(`Put ${n} account(s) under review? The oldest account on each phone stays active. You can approve any of them later from the Review queue.`)) return;
+    if (!confirm(`Put ${n} account(s) under review? The oldest accounts on each phone stay active. You can approve any of them later from the Review queue.`)) return;
     const done = _cleanupBusy(btn, 'Applying…');
     try {
         const d = await _fraudPost('/api/v1/admin/fraud/devices/sweep?dry_run=false', {});
         showToast(`${(d.held_user_ids || []).length} account(s) put under review`, 'success');
+        await loadFraudSummary();
+        await previewSharedPhones(null);
+    } catch (error) {
+        showToast(`Failed: ${error.message}`, 'error');
+    } finally { done(); }
+}
+
+async function releaseSharedPhoneHolds(btn, n) {
+    if (!confirm(`Make ${n} account(s) active again? They were put under review only for sharing a phone with one other account.`)) return;
+    const done = _cleanupBusy(btn, 'Applying…');
+    try {
+        const d = await _fraudPost('/api/v1/admin/fraud/devices/sweep?dry_run=false&release=true', {});
+        showToast(`${(d.released || []).length} account(s) active again`, 'success');
         await loadFraudSummary();
         await previewSharedPhones(null);
     } catch (error) {
